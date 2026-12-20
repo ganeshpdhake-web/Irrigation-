@@ -1,8 +1,8 @@
 <!--
  ============================================================================
- Private Irrigation Dashboard - Full View + Auto Update + Real-Time Flow Graph
- Platform : GitHub Pages + EMQX Cloud Serverless MQTT (WSS Port 8084)
- Backup Date & Time: 2026-12-12 00:35 IST
+ Private Irrigation Dashboard v4 - Full Control, True Online/Offline,
+ Water Consumption + 7-Day Trend, Collapsible Cards (EMQX Cloud Serverless)
+ Backup Date & Time: 2026-12-20 18:48 IST
  ============================================================================
  Security Design:
   - Zero passwords or tokens are hardcoded in this HTML file.
@@ -24,31 +24,69 @@
       background: #121212;
       color: #f0f0f0;
       margin: 0;
-      padding: 14px;
+      padding: 10px;
       text-align: center;
     }
     .card {
       background: #1e1e1e;
       border-radius: 10px;
-      padding: 16px;
+      padding: 12px 14px;
       max-width: 540px;
-      margin: 12px auto;
+      margin: 10px auto;
       box-shadow: 0 2px 8px rgba(0,0,0,0.45);
     }
-    h2 {
-      margin: 0 0 10px 0;
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .card-hdr h2 {
+      margin: 0;
       color: #4fc3f7;
-      font-size: 18px;
+      font-size: 16px;
+      text-align: left;
+    }
+    .hdr-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toggle-btn {
+      background: #2c2c2c;
+      color: #90caf9;
+      border: 1px solid #444;
+      border-radius: 6px;
+      width: 26px;
+      height: 24px;
+      font-size: 15px;
+      font-weight: bold;
+      line-height: 20px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .card-body {
+      margin-top: 10px;
+    }
+    .collapsed .card-body {
+      display: none;
+    }
+    .badges-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
     }
     .badge {
       display: inline-block;
-      padding: 6px 14px;
-      border-radius: 20px;
+      padding: 5px 12px;
+      border-radius: 16px;
       font-weight: bold;
       background: #333;
       color: #fff;
-      margin: 4px;
-      font-size: 13px;
+      font-size: 12px;
     }
     .fault { background: #c62828 !important; }
     .active { background: #2e7d32 !important; }
@@ -58,15 +96,15 @@
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
-      margin: 8px 0 10px 0;
-      font-size: 12px;
+      gap: 6px;
+      margin: 6px 0 8px 0;
+      font-size: 11px;
       color: #aaa;
     }
-    .toolbar-btns { display: flex; gap: 6px; }
+    .toolbar-btns { display: flex; gap: 5px; }
     .btn-sm {
-      padding: 6px 10px;
-      font-size: 12px;
+      padding: 5px 9px;
+      font-size: 11px;
       font-weight: bold;
       border: none;
       border-radius: 6px;
@@ -80,41 +118,41 @@
     .timers {
       display: flex;
       justify-content: space-around;
-      gap: 10px;
-      margin-top: 8px;
+      gap: 8px;
+      margin-top: 6px;
     }
     .timer-box {
       flex: 1;
       background: #262626;
       border-radius: 8px;
-      padding: 12px;
+      padding: 10px 6px;
     }
     .timer-label {
-      font-size: 12px;
+      font-size: 11px;
       color: #aaa;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     .timer-val {
-      font-size: 28px;
+      font-size: 24px;
       font-weight: bold;
       color: #81d4fa;
       font-family: monospace;
     }
-    .graph-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-      font-size: 13px;
+    .water-val {
+      font-size: 18px;
+      font-weight: bold;
+      color: #4dd0e1;
+      font-family: monospace;
     }
     .graph-live {
       color: #ffd54f;
       font-weight: bold;
       font-family: monospace;
+      font-size: 12px;
     }
-    canvas#flowChart {
+    canvas {
       width: 100%;
-      height: 170px;
+      height: 160px;
       background: #161616;
       border: 1px solid #333;
       border-radius: 8px;
@@ -123,11 +161,10 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 6px;
-      font-size: 14px;
+      font-size: 13px;
     }
     th, td {
-      padding: 9px 8px;
+      padding: 7px 6px;
       border-bottom: 1px solid #333;
       text-align: left;
     }
@@ -138,13 +175,13 @@
       color: #ffd54f;
       font-weight: bold;
       font-family: monospace;
-      font-size: 16px;
+      font-size: 15px;
     }
     .btn {
       width: 100%;
-      padding: 13px;
-      margin: 6px 0;
-      font-size: 15px;
+      padding: 12px 8px;
+      margin: 5px 0;
+      font-size: 14px;
       font-weight: bold;
       border: none;
       border-radius: 8px;
@@ -153,149 +190,239 @@
     }
     .btn-auto { background: #0288d1; }
     .btn-mist { background: #00897b; }
+    .btn-drip { background: #0097a7; }
+    .btn-stop { background: #e65100; }
     .btn-reset { background: #b71c1c; }
     .btn-reset-alert { background: #ff1744; box-shadow: 0 0 12px #ff1744; }
     .btn-save { background: #6a1b9a; }
     .btn:disabled { background: #444; color: #888; cursor: not-allowed; }
-    .grid {
+    .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      gap: 8px;
       text-align: left;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     label {
-      font-size: 12px;
+      font-size: 11px;
       color: #bbb;
       display: block;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     input[type=number], input[type=text], input[type=password] {
       width: 100%;
-      padding: 9px;
+      padding: 8px;
       background: #2a2a2a;
       color: #fff;
       border: 1px solid #444;
       border-radius: 6px;
-      font-size: 14px;
+      font-size: 13px;
     }
     .note {
-      font-size: 12px;
+      font-size: 11px;
       color: #aaa;
       margin-top: 6px;
-      min-height: 16px;
+      min-height: 14px;
     }
     .warn-txt { color: #ffb74d; }
     #loginCard { display: none; text-align: left; }
-    .row-mb { margin-bottom: 10px; }
+    .row-mb { margin-bottom: 8px; }
   </style>
 </head>
 <body>
 
   <!-- Private EMQX Cloud Broker Login (Saved only in browser localStorage) -->
   <div id="loginCard" class="card">
-    <h2>Private EMQX Cloud Credentials</h2>
-    <div class="row-mb">
-      <label>EMQX Broker Address (without mqtts:// or port)</label>
-      <input type="text" id="cfgHost" placeholder="xxxx.ala.asia-southeast1.emqxsl.com">
+    <div class="card-hdr" onclick="toggleLogin()">
+      <h2>Private EMQX Cloud Credentials</h2>
+      <button class="toggle-btn" type="button">&times;</button>
     </div>
-    <div class="grid">
-      <div><label>Username</label><input type="text" id="cfgUser" placeholder="esp_user"></div>
-      <div><label>Password</label><input type="password" id="cfgPass" placeholder="********"></div>
-    </div>
-    <button class="btn btn-auto" onclick="saveBrokerConfig()">Connect &amp; Save on This Device</button>
-    <div class="note">Credentials are stored only on your phone/browser and never uploaded to GitHub.</div>
-  </div>
-
-  <!-- Card 1: Status, Badges & Countdowns -->
-  <div class="card">
-    <h2>Misting &amp; Dripping Controller</h2>
-    <div id="state" class="badge">CONNECTING...</div>
-    <div id="mqttBadge" class="badge warn">MQTT: OFF</div>
-
-    <div class="toolbar">
-      <span id="lastSync">Last sync: Never</span>
-      <div class="toolbar-btns">
-        <button id="btnAutoPoll" class="btn-sm btn-auto-on" onclick="toggleAutoUpdate()">Auto: ON</button>
-        <button class="btn-sm btn-refresh" onclick="sendCmd('REFRESH')">Refresh</button>
-        <button class="btn-sm btn-cfg" onclick="toggleLogin()">Broker</button>
+    <div class="card-body">
+      <div class="row-mb">
+        <label>EMQX Broker Address (without mqtts:// or port)</label>
+        <input type="text" id="cfgHost" placeholder="xxxx.ala.asia-southeast1.emqxsl.com">
       </div>
-    </div>
-
-    <div class="timers">
-      <div class="timer-box">
-        <div class="timer-label">MISTING COUNTDOWN</div>
-        <div id="mistCd" class="timer-val">00:00</div>
+      <div class="grid-2">
+        <div><label>Username</label><input type="text" id="cfgUser" placeholder="esp_user"></div>
+        <div><label>Password</label><input type="password" id="cfgPass" placeholder="********"></div>
       </div>
-      <div class="timer-box">
-        <div class="timer-label">DRIPPING COUNTDOWN</div>
-        <div id="dripCd" class="timer-val">00:00</div>
-      </div>
-    </div>
-
-    <div id="manRow" class="note" style="display:none; color:#80cbc4; font-weight:bold;">
-      Manual Misting Running: <span id="manElap">00:00</span>
+      <button class="btn btn-auto" onclick="saveBrokerConfig()">Connect &amp; Save on This Device</button>
+      <div class="note">Credentials are stored only on your phone/browser and never uploaded to GitHub.</div>
     </div>
   </div>
 
-  <!-- Card 2: Real-Time Flow Rate Graph -->
-  <div class="card">
-    <div class="graph-header">
-      <h2 style="margin:0;">Real-Time Flow Rate</h2>
-      <span id="graphLive" class="graph-live">0 p/2s (0.00 L/m)</span>
+  <!-- Card 1: Board Status, Badges & Countdowns -->
+  <div id="card_status" class="card">
+    <div class="card-hdr" onclick="toggleCard('card_status')">
+      <h2>Misting &amp; Dripping Controller</h2>
+      <div class="hdr-right">
+        <button class="toggle-btn" id="tgl_card_status" type="button">&minus;</button>
+      </div>
     </div>
-    <canvas id="flowChart"></canvas>
-    <div class="note">Cyan line: live YF-S402 pulses per 2s &nbsp;|&nbsp; Dashed red line: dry-run limit (<span id="minLimitLbl">5</span> p/2s)</div>
+    <div class="card-body">
+      <div class="badges-row">
+        <div id="boardBadge" class="badge fault">BOARD: OFFLINE</div>
+        <div id="state" class="badge">WAITING</div>
+        <div id="mqttBadge" class="badge warn">MQTT: OFF</div>
+      </div>
+
+      <div class="toolbar">
+        <span id="lastSync">Last sync: Never</span>
+        <div class="toolbar-btns">
+          <button id="btnAutoPoll" class="btn-sm btn-auto-on" onclick="toggleAutoUpdate()">Auto: ON</button>
+          <button class="btn-sm btn-refresh" onclick="sendCmd('REFRESH')">Refresh</button>
+          <button class="btn-sm btn-cfg" onclick="toggleLogin()">Broker</button>
+        </div>
+      </div>
+
+      <div class="timers">
+        <div class="timer-box">
+          <div class="timer-label">MISTING COUNTDOWN</div>
+          <div id="mistCd" class="timer-val">00:00</div>
+        </div>
+        <div class="timer-box">
+          <div class="timer-label">DRIPPING COUNTDOWN</div>
+          <div id="dripCd" class="timer-val">00:00</div>
+        </div>
+      </div>
+
+      <div id="manRow" class="note" style="display:none; color:#80cbc4; font-weight:bold;">
+        <span id="manLbl">Manual Running</span>: <span id="manElap">00:00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 2: Web Controls -->
+  <div id="card_controls" class="card">
+    <div class="card-hdr" onclick="toggleCard('card_controls')">
+      <h2>Web Controls</h2>
+      <div class="hdr-right">
+        <button class="toggle-btn" id="tgl_card_controls" type="button">&minus;</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <button id="btnReset" class="btn btn-reset" onclick="sendCmd('RESET')">Reset Dry-Run Fault</button>
+      <button id="btnStop" class="btn btn-stop" onclick="sendCmd('STOP')">Stop Running Cycle (Safe Stop)</button>
+      <button id="btnAuto" class="btn btn-auto" onclick="sendCmd('AUTO')">Start Full Auto Cycle (Mist + Drip)</button>
+      <div class="grid-2" style="margin-bottom:0;">
+        <button id="btnMist" class="btn btn-mist" onclick="sendCmd('MIST')">Toggle Manual Misting</button>
+        <button id="btnDrip" class="btn btn-drip" onclick="sendCmd('DRIP')">Toggle Manual Dripping</button>
+      </div>
+      <div id="cmdMsg" class="note warn-txt"></div>
+    </div>
   </div>
 
   <!-- Card 3: Live Output Status & Flow Sensor -->
-  <div class="card">
-    <h2>Live Output Status &amp; Flow Sensor</h2>
-    <table>
-      <tr><th>Parameter</th><th>Status / Value</th></tr>
-      <tr><td>12VDC Water Pump</td><td id="pump">--</td></tr>
-      <tr><td>Misting Valve</td><td id="mist">--</td></tr>
-      <tr><td>Dripping Valve</td><td id="drip">--</td></tr>
-      <tr><td>Flow Pulse Counter (0&ndash;100)</td><td id="rollPulse" class="pulse-val">0 / 100</td></tr>
-      <tr><td>Dry-Run Flow Rate (per 2s)</td><td><span id="actPulse">0</span> / <span id="setPulse">5</span> min pulses</td></tr>
-    </table>
-  </div>
-
-  <!-- Card 4: Web Controls -->
-  <div class="card">
-    <h2>Web Controls</h2>
-    <button id="btnReset" class="btn btn-reset" onclick="sendCmd('RESET')">Reset Dry-Run Fault</button>
-    <button id="btnAuto" class="btn btn-auto" onclick="sendCmd('AUTO')">Start Full Auto Cycle (Mist + Drip)</button>
-    <button id="btnMist" class="btn btn-mist" onclick="sendCmd('MIST')">Toggle Manual Misting (Start / Stop)</button>
-    <div id="cmdMsg" class="note warn-txt"></div>
-  </div>
-
-  <!-- Card 5: 4 Retentive Timer Settings (EEPROM) -->
-  <div class="card">
-    <h2>4 Retentive Timer Settings (EEPROM)</h2>
-    <div class="grid">
-      <div><label>1. Misting Time (sec)</label><input type="number" id="inMist" min="5" max="7200"></div>
-      <div><label>2. Dripping Time (sec)</label><input type="number" id="inDrip" min="5" max="7200"></div>
-      <div><label>3. Valve/Pump Delay (sec)</label><input type="number" id="inStep" min="1" max="60"></div>
-      <div><label>4. Power-On Delay (sec)</label><input type="number" id="inPwr" min="1" max="60"></div>
+  <div id="card_io" class="card">
+    <div class="card-hdr" onclick="toggleCard('card_io')">
+      <h2>Live Output Status &amp; Flow Sensor</h2>
+      <div class="hdr-right">
+        <button class="toggle-btn" id="tgl_card_io" type="button">&minus;</button>
+      </div>
     </div>
-    <button class="btn btn-save" onclick="saveTimers()">Save 4 Timers to EEPROM</button>
-    <div id="saveMsg" class="note warn-txt"></div>
+    <div class="card-body">
+      <table>
+        <tr><th>Parameter</th><th>Status / Value</th></tr>
+        <tr><td>12VDC Water Pump</td><td id="pump">--</td></tr>
+        <tr><td>Misting Valve</td><td id="mist">--</td></tr>
+        <tr><td>Dripping Valve</td><td id="drip">--</td></tr>
+        <tr><td>Flow Pulse Counter (0&ndash;100)</td><td id="rollPulse" class="pulse-val">0 / 100</td></tr>
+        <tr><td>Dry-Run Flow Rate (per 2s)</td><td><span id="actPulse">0</span> / <span id="setPulse">5</span> min pulses</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- Card 4: Real-Time Flow Rate Graph -->
+  <div id="card_flow" class="card">
+    <div class="card-hdr" onclick="toggleCard('card_flow')">
+      <h2>Real-Time Flow Rate</h2>
+      <div class="hdr-right">
+        <span id="graphLive" class="graph-live">0 p/2s (0.00 L/m)</span>
+        <button class="toggle-btn" id="tgl_card_flow" type="button">&minus;</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <canvas id="flowChart"></canvas>
+      <div class="note">Cyan line: live YF-S402 pulses/2s &nbsp;|&nbsp; Red dashed: dry-run limit (<span id="minLimitLbl">5</span> p/2s)</div>
+    </div>
+  </div>
+
+  <!-- Card 5: Water Consumption & 7-Day Trend -->
+  <div id="card_water" class="card">
+    <div class="card-hdr" onclick="toggleCard('card_water')">
+      <h2>Water Consumption &amp; 7-Day Trend</h2>
+      <div class="hdr-right">
+        <span id="weekTotalLbl" class="graph-live">7d: 0.00 L</span>
+        <button class="toggle-btn" id="tgl_card_water" type="button">&minus;</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="timers" style="margin-top:0; margin-bottom:10px;">
+        <div class="timer-box">
+          <div class="timer-label">CURRENT CYCLE</div>
+          <div id="curCycleL" class="water-val">0.00 L</div>
+        </div>
+        <div class="timer-box">
+          <div class="timer-label">LAST COMPLETED</div>
+          <div id="lastCycleL" class="water-val">0.00 L</div>
+        </div>
+        <div class="timer-box">
+          <div class="timer-label">TODAY TOTAL</div>
+          <div id="todayL" class="water-val">0.00 L</div>
+        </div>
+      </div>
+      <canvas id="trendChart"></canvas>
+      <div class="note">Daily water usage (Liters) over the last 7 days (stored in ESP8266 EEPROM)</div>
+    </div>
+  </div>
+
+  <!-- Card 6: Retentive Settings (EEPROM) -->
+  <div id="card_settings" class="card">
+    <div class="card-hdr" onclick="toggleCard('card_settings')">
+      <h2>Retentive Timer &amp; Dry-Run Settings (EEPROM)</h2>
+      <div class="hdr-right">
+        <button class="toggle-btn" id="tgl_card_settings" type="button">&minus;</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="grid-2">
+        <div><label>1. Misting Time (sec)</label><input type="number" id="inMist" min="5" max="7200"></div>
+        <div><label>2. Dripping Time (sec)</label><input type="number" id="inDrip" min="5" max="7200"></div>
+        <div><label>3. Valve/Pump Delay (sec)</label><input type="number" id="inStep" min="1" max="60"></div>
+        <div><label>4. Power-On Delay (sec)</label><input type="number" id="inPwr" min="1" max="60"></div>
+        <div><label>5. Min Dry-Run Pulses (per 2s)</label><input type="number" id="inMinP" min="1" max="200"></div>
+        <div><label>6. Dry-Run Grace Period (sec)</label><input type="number" id="inGrace" min="1" max="60"></div>
+        <div style="grid-column: span 2;">
+          <label>7. Max Safety Cutoff for All Auto/Manual Cycles (sec, default 600 = 10m)</label>
+          <input type="number" id="inCutoff" min="30" max="7200">
+        </div>
+      </div>
+      <button class="btn btn-save" onclick="saveTimers()">Save All 7 Settings to EEPROM</button>
+      <div id="saveMsg" class="note warn-txt"></div>
+    </div>
   </div>
 
   <script>
     const TOPIC_STATUS = "irrigation/status";
     const TOPIC_CMD    = "irrigation/cmd";
+    const TOPIC_LWT    = "irrigation/lwt";
+    const TOPIC_TREND  = "irrigation/trend";
 
     let client = null;
     let inputsLoaded = false;
     let autoUpdate = true;
     let autoTimer = null;
 
+    let boardLwtOnline = false;
+    let unoSerialOk = false;
+
     // Real-time flow graph ring buffer (last 40 samples)
     const MAX_POINTS = 40;
     let flowHistory = new Array(MAX_POINTS).fill(0);
     let minFlowThreshold = 5;
+
+    // 7-day water consumption (mL)
+    let trendMl = [0, 0, 0, 0, 0, 0, 0];
 
     function fmtTime(sec) {
       sec = parseInt(sec, 10) || 0;
@@ -304,9 +431,45 @@
       return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
     }
 
+    // Collapsible Card Logic (persists in localStorage)
+    function toggleCard(id) {
+      const card = document.getElementById(id);
+      const btn = document.getElementById("tgl_" + id);
+      const isCol = card.classList.toggle("collapsed");
+      btn.innerHTML = isCol ? "+" : "&minus;";
+      localStorage.setItem("col_" + id, isCol ? "1" : "0");
+      if (!isCol) {
+        if (id === "card_flow") setTimeout(drawFlowChart, 50);
+        if (id === "card_water") setTimeout(drawTrendChart, 50);
+      }
+    }
+
+    function restoreCardStates() {
+      ["card_status", "card_controls", "card_io", "card_flow", "card_water", "card_settings"].forEach(id => {
+        if (localStorage.getItem("col_" + id) === "1") {
+          document.getElementById(id).classList.add("collapsed");
+          document.getElementById("tgl_" + id).innerHTML = "+";
+        }
+      });
+    }
+
     function toggleLogin() {
       const el = document.getElementById("loginCard");
       el.style.display = (el.style.display === "block") ? "none" : "block";
+    }
+
+    function updateBoardBadge() {
+      const el = document.getElementById("boardBadge");
+      if (!boardLwtOnline) {
+        el.innerText = "BOARD: OFFLINE";
+        el.className = "badge fault";
+      } else if (!unoSerialOk) {
+        el.innerText = "ESP ON / UNO ERR";
+        el.className = "badge warn";
+      } else {
+        el.innerText = "BOARD: ONLINE";
+        el.className = "badge active";
+      }
     }
 
     function toggleAutoUpdate() {
@@ -370,10 +533,9 @@
       if (client) { try { client.end(true); } catch (e) {} }
 
       const badge = document.getElementById("mqttBadge");
-      badge.innerText = "MQTT: CONNECTING...";
+      badge.innerText = "MQTT: CONN...";
       badge.className = "badge warn";
 
-      // EMQX Cloud Serverless WSS port 8084
       const url = `wss://${host}:8084/mqtt`;
       client = mqtt.connect(url, {
         username: user,
@@ -387,14 +549,20 @@
         badge.innerText = "MQTT: ONLINE";
         badge.className = "badge active";
         document.getElementById("cmdMsg").innerText = "";
-        client.subscribe(TOPIC_STATUS);
+        client.subscribe([TOPIC_STATUS, TOPIC_LWT, TOPIC_TREND]);
         client.publish(TOPIC_CMD, "REFRESH");
         if (autoUpdate) startAutoPoll();
       });
 
       client.on("message", (topic, payload) => {
-        if (topic === TOPIC_STATUS) {
-          parseStatus(payload.toString());
+        const msg = payload.toString().trim();
+        if (topic === TOPIC_LWT) {
+          boardLwtOnline = (msg === "ONLINE");
+          updateBoardBadge();
+        } else if (topic === TOPIC_STATUS) {
+          parseStatus(msg);
+        } else if (topic === TOPIC_TREND) {
+          parseTrend(msg);
         }
       });
 
@@ -424,26 +592,30 @@
     }
 
     function saveTimers() {
-      const m = document.getElementById("inMist").value;
-      const d = document.getElementById("inDrip").value;
-      const s = document.getElementById("inStep").value;
-      const p = document.getElementById("inPwr").value;
+      const m  = document.getElementById("inMist").value;
+      const d  = document.getElementById("inDrip").value;
+      const s  = document.getElementById("inStep").value;
+      const p  = document.getElementById("inPwr").value;
+      const mp = document.getElementById("inMinP").value;
+      const gr = document.getElementById("inGrace").value;
+      const co = document.getElementById("inCutoff").value;
+
       if (!client || !client.connected) {
         document.getElementById("saveMsg").innerText = "Not connected to EMQX broker.";
         return;
       }
-      client.publish(TOPIC_CMD, `SET:${m},${d},${s},${p}`);
-      document.getElementById("saveMsg").innerText = "4 Timers saved to EEPROM!";
+      client.publish(TOPIC_CMD, `SET:${m},${d},${s},${p},${mp},${gr},${co}`);
+      document.getElementById("saveMsg").innerText = "All 7 settings saved to EEPROM!";
       setTimeout(() => { document.getElementById("saveMsg").innerText = ""; }, 3500);
       setTimeout(() => { if (client && client.connected) client.publish(TOPIC_CMD, "REFRESH"); }, 500);
     }
 
     function drawFlowChart() {
       const canvas = document.getElementById("flowChart");
-      if (!canvas) return;
+      if (!canvas || canvas.clientWidth === 0) return;
       const dpr = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth || 480;
-      const h = canvas.clientHeight || 170;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight || 160;
       canvas.width = w * dpr;
       canvas.height = h * dpr;
 
@@ -454,15 +626,12 @@
       const cw = w - padL - padR;
       const ch = h - padT - padB;
 
-      // Clear background
       ctx.fillStyle = "#161616";
       ctx.fillRect(0, 0, w, h);
 
-      // Dynamic Y-axis max (at least 20, or rounded up above peak)
       const peak = Math.max(20, minFlowThreshold + 5, ...flowHistory);
       const maxY = Math.ceil(peak / 10) * 10;
 
-      // Horizontal grid lines & Y-axis labels
       ctx.strokeStyle = "#2b2b2b";
       ctx.lineWidth = 1;
       ctx.fillStyle = "#888";
@@ -478,7 +647,6 @@
         ctx.fillText(val, padL - 5, y + 3);
       }
 
-      // Dashed red dry-run threshold line
       const threshY = padT + ch - (minFlowThreshold / maxY) * ch;
       ctx.save();
       ctx.strokeStyle = "#ef5350";
@@ -489,7 +657,6 @@
       ctx.stroke();
       ctx.restore();
 
-      // Area fill under flow line
       const stepX = cw / (MAX_POINTS - 1);
       ctx.beginPath();
       flowHistory.forEach((v, idx) => {
@@ -504,7 +671,6 @@
       ctx.fillStyle = "rgba(79, 195, 247, 0.18)";
       ctx.fill();
 
-      // Cyan flow line
       ctx.beginPath();
       flowHistory.forEach((v, idx) => {
         const x = padL + idx * stepX;
@@ -516,7 +682,6 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Highlight latest point
       const lastVal = flowHistory[MAX_POINTS - 1];
       const lx = padL + (MAX_POINTS - 1) * stepX;
       const ly = padT + ch - (lastVal / maxY) * ch;
@@ -525,7 +690,6 @@
       ctx.fillStyle = "#ffd54f";
       ctx.fill();
 
-      // X-axis caption
       ctx.fillStyle = "#777";
       ctx.textAlign = "left";
       ctx.fillText("Older", padL, h - 5);
@@ -533,26 +697,104 @@
       ctx.fillText("Now", w - padR, h - 5);
     }
 
+    function drawTrendChart() {
+      const canvas = document.getElementById("trendChart");
+      if (!canvas || canvas.clientWidth === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight || 160;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const padL = 36, padR = 10, padT = 18, padB = 22;
+      const cw = w - padL - padR;
+      const ch = h - padT - padB;
+
+      ctx.fillStyle = "#161616";
+      ctx.fillRect(0, 0, w, h);
+
+      const liters = trendMl.map(v => v / 1000.0);
+      const maxL = Math.max(2.0, Math.ceil(Math.max(...liters) * 1.2));
+
+      ctx.strokeStyle = "#2b2b2b";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#888";
+      ctx.font = "10px monospace";
+      ctx.textAlign = "right";
+      for (let i = 0; i <= 4; i++) {
+        const val = (maxL / 4) * i;
+        const y = padT + ch - (val / maxL) * ch;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(1) + "L", padL - 4, y + 3);
+      }
+
+      const labels = ["D-6", "D-5", "D-4", "D-3", "D-2", "Yest", "Today"];
+      const slotW = cw / 7;
+      const barW = Math.max(14, slotW * 0.55);
+
+      liters.forEach((val, idx) => {
+        const bx = padL + idx * slotW + (slotW - barW) / 2;
+        const bh = (val / maxL) * ch;
+        const by = padT + ch - bh;
+
+        ctx.fillStyle = (idx === 6) ? "#26c6da" : "#0288d1";
+        ctx.fillRect(bx, by, barW, bh);
+
+        ctx.fillStyle = "#ddd";
+        ctx.textAlign = "center";
+        ctx.font = "9px monospace";
+        if (val > 0) {
+          ctx.fillText(val.toFixed(1), bx + barW / 2, Math.max(10, by - 3));
+        }
+        ctx.fillStyle = "#999";
+        ctx.fillText(labels[idx], bx + barW / 2, h - 6);
+      });
+    }
+
+    function parseTrend(csv) {
+      const parts = csv.split(",").map(x => parseInt(x, 10) || 0);
+      if (parts.length >= 7) {
+        trendMl = parts.slice(0, 7);
+        const totalL = trendMl.reduce((a, b) => a + b, 0) / 1000.0;
+        document.getElementById("todayL").innerText = (trendMl[6] / 1000.0).toFixed(2) + " L";
+        document.getElementById("weekTotalLbl").innerText = "7d: " + totalL.toFixed(2) + " L";
+        drawTrendChart();
+      }
+    }
+
     function parseStatus(csv) {
       const d = csv.trim().split(",");
-      if (d.length < 14) return;
+      if (d.length < 20) return;
 
-      const state     = d[0];
-      const pump      = d[1] === "1";
-      const mist      = d[2] === "1";
-      const drip      = d[3] === "1";
-      const setMist   = d[4];
-      const setDrip   = d[5];
-      const setStep   = d[6];
-      const setPwr    = d[7];
-      const mistRem   = d[8];
-      const dripRem   = d[9];
-      const manElap   = d[10];
-      const setPulse  = parseInt(d[11], 10) || 5;
-      const actPulse  = parseInt(d[12], 10) || 0;
-      const rollPulse = d[13];
-      const isFault   = state.includes("FAULT");
+      const state       = d[0];
+      const pump        = d[1] === "1";
+      const mist        = d[2] === "1";
+      const drip        = d[3] === "1";
+      const setMist     = d[4];
+      const setDrip     = d[5];
+      const setStep     = d[6];
+      const setPwr      = d[7];
+      const mistRem     = d[8];
+      const dripRem     = d[9];
+      const manElap     = d[10];
+      const setPulse    = parseInt(d[11], 10) || 5;
+      const actPulse    = parseInt(d[12], 10) || 0;
+      const rollPulse   = d[13];
+      const setGrace    = d[14];
+      const setCutoff   = d[15];
+      const curCycleMl  = parseInt(d[16], 10) || 0;
+      const lastCycleMl = parseInt(d[17], 10) || 0;
+      unoSerialOk       = d[19] === "1";
 
+      updateBoardBadge();
+
+      const isFault = state.includes("FAULT");
       const stateEl = document.getElementById("state");
       stateEl.innerText = state;
       stateEl.className = "badge " + (isFault ? "fault" : (state !== "IDLE" ? "active" : ""));
@@ -561,8 +803,9 @@
       document.getElementById("dripCd").innerText = fmtTime(dripRem);
 
       const manRow = document.getElementById("manRow");
-      if (state === "MANUAL_MISTING") {
+      if (state === "MANUAL_MISTING" || state === "MANUAL_DRIPPING") {
         manRow.style.display = "block";
+        document.getElementById("manLbl").innerText = (state === "MANUAL_MISTING") ? "Manual Misting Running" : "Manual Dripping Running";
         document.getElementById("manElap").innerText = fmtTime(manElap);
       } else {
         manRow.style.display = "none";
@@ -582,7 +825,9 @@
       document.getElementById("setPulse").innerText    = setPulse;
       document.getElementById("minLimitLbl").innerText = setPulse;
 
-      // Update real-time flow graph (YF-S402 approx: F(Hz) = 73 * Q(L/min) => L/min = (pulses/2s) / 146)
+      document.getElementById("curCycleL").innerText   = (curCycleMl / 1000.0).toFixed(2) + " L";
+      document.getElementById("lastCycleL").innerText  = (lastCycleMl / 1000.0).toFixed(2) + " L";
+
       minFlowThreshold = setPulse;
       flowHistory.push(actPulse);
       if (flowHistory.length > MAX_POINTS) flowHistory.shift();
@@ -591,10 +836,13 @@
       drawFlowChart();
 
       if (!inputsLoaded) {
-        document.getElementById("inMist").value = setMist;
-        document.getElementById("inDrip").value = setDrip;
-        document.getElementById("inStep").value = setStep;
-        document.getElementById("inPwr").value  = setPwr;
+        document.getElementById("inMist").value   = setMist;
+        document.getElementById("inDrip").value   = setDrip;
+        document.getElementById("inStep").value   = setStep;
+        document.getElementById("inPwr").value    = setPwr;
+        document.getElementById("inMinP").value   = setPulse;
+        document.getElementById("inGrace").value  = setGrace;
+        document.getElementById("inCutoff").value = setCutoff;
         inputsLoaded = true;
       }
 
@@ -602,8 +850,10 @@
       document.getElementById("lastSync").innerText = "Last sync: " + new Date().toLocaleTimeString();
     }
 
-    window.addEventListener("resize", drawFlowChart);
+    window.addEventListener("resize", () => { drawFlowChart(); drawTrendChart(); });
+    restoreCardStates();
     drawFlowChart();
+    drawTrendChart();
     connectMQTT();
   </script>
 </body>
