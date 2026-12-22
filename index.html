@@ -1,9 +1,14 @@
 <!--
  ============================================================================
- Private Irrigation Dashboard v4 - Full Control, True Online/Offline,
- Water Consumption + 7-Day Trend, Collapsible Cards (EMQX Cloud Serverless)
- Backup Date & Time: 2026-12-20 18:48 IST
+ Private Irrigation Dashboard v5 - Instant Response (QoS 1) + Full Control +
+ True Online/Offline + Water Consumption & 7-Day Trend + Collapsible Cards
+ Platform : GitHub Pages + EMQX Cloud Serverless MQTT (WSS Port 8084)
+ Backup Date & Time: 2026-12-22 09:37 IST
  ============================================================================
+ Change Log:
+  - Upgraded command & timer publishes to MQTT QoS 1 for reliable 1-tap action.
+  - Reduced background REFRESH polling to 15s (ESP8266 now pushes instantly
+    on every state/output change and every 2s automatically).
  Security Design:
   - Zero passwords or tokens are hardcoded in this HTML file.
   - Enter your private EMQX Cloud Address, Username, and Password once;
@@ -486,13 +491,14 @@
       }
     }
 
+    // Light 15s fallback sync (ESP8266 already pushes live every 2s & instantly on changes)
     function startAutoPoll() {
       if (autoTimer) clearInterval(autoTimer);
       autoTimer = setInterval(() => {
         if (autoUpdate && !document.hidden && client && client.connected) {
-          client.publish(TOPIC_CMD, "REFRESH");
+          client.publish(TOPIC_CMD, "REFRESH", { qos: 0 });
         }
-      }, 2000);
+      }, 15000);
     }
 
     function saveBrokerConfig() {
@@ -550,7 +556,7 @@
         badge.className = "badge active";
         document.getElementById("cmdMsg").innerText = "";
         client.subscribe([TOPIC_STATUS, TOPIC_LWT, TOPIC_TREND]);
-        client.publish(TOPIC_CMD, "REFRESH");
+        client.publish(TOPIC_CMD, "REFRESH", { qos: 1 });
         if (autoUpdate) startAutoPoll();
       });
 
@@ -583,11 +589,10 @@
         document.getElementById("cmdMsg").innerText = "Not connected to EMQX broker.";
         return;
       }
-      client.publish(TOPIC_CMD, cmd);
+      client.publish(TOPIC_CMD, cmd, { qos: 1 });
       if (cmd !== "REFRESH") {
-        document.getElementById("cmdMsg").innerText = "Sent command: " + cmd;
-        setTimeout(() => { document.getElementById("cmdMsg").innerText = ""; }, 2500);
-        setTimeout(() => { if (client && client.connected) client.publish(TOPIC_CMD, "REFRESH"); }, 400);
+        document.getElementById("cmdMsg").innerText = "Sent: " + cmd;
+        setTimeout(() => { document.getElementById("cmdMsg").innerText = ""; }, 2000);
       }
     }
 
@@ -604,10 +609,9 @@
         document.getElementById("saveMsg").innerText = "Not connected to EMQX broker.";
         return;
       }
-      client.publish(TOPIC_CMD, `SET:${m},${d},${s},${p},${mp},${gr},${co}`);
+      client.publish(TOPIC_CMD, `SET:${m},${d},${s},${p},${mp},${gr},${co}`, { qos: 1 });
       document.getElementById("saveMsg").innerText = "All 7 settings saved to EEPROM!";
       setTimeout(() => { document.getElementById("saveMsg").innerText = ""; }, 3500);
-      setTimeout(() => { if (client && client.connected) client.publish(TOPIC_CMD, "REFRESH"); }, 500);
     }
 
     function drawFlowChart() {
