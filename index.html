@@ -1,14 +1,11 @@
 <!--
  ============================================================================
- Private Irrigation Dashboard v5 - Instant Response (QoS 1) + Full Control +
- True Online/Offline + Water Consumption & 7-Day Trend + Collapsible Cards
+ Private Irrigation Dashboard v6 - Auto-Recovery, Guaranteed EEPROM Sync,
+ Selectable 1st Auto Cycle (Mist/Drip), Dual-Valve 5s Relief, Flow Calibration,
+ Water Consumption & 7-Day Trend, Collapsible Cards (EMQX Cloud Serverless)
  Platform : GitHub Pages + EMQX Cloud Serverless MQTT (WSS Port 8084)
- Backup Date & Time: 2026-12-22 09:37 IST
+ Backup Date & Time: 2026-12-25 15:23 IST
  ============================================================================
- Change Log:
-  - Upgraded command & timer publishes to MQTT QoS 1 for reliable 1-tap action.
-  - Reduced background REFRESH polling to 15s (ESP8266 now pushes instantly
-    on every state/output change and every 2s automatically).
  Security Design:
   - Zero passwords or tokens are hardcoded in this HTML file.
   - Enter your private EMQX Cloud Address, Username, and Password once;
@@ -20,7 +17,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Irrigation Controller (Live MQTT)</title>
+  <title>Irrigation Controller v6 (Live MQTT)</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -71,12 +68,8 @@
       cursor: pointer;
       padding: 0;
     }
-    .card-body {
-      margin-top: 10px;
-    }
-    .collapsed .card-body {
-      display: none;
-    }
+    .card-body { margin-top: 10px; }
+    .collapsed .card-body { display: none; }
     .badges-row {
       display: flex;
       justify-content: center;
@@ -120,6 +113,7 @@
     .btn-auto-on { background: #2e7d32; }
     .btn-auto-off { background: #555; }
     .btn-refresh { background: #f57c00; }
+    .btn-reboot { background: #5d4037; }
     .timers {
       display: flex;
       justify-content: space-around;
@@ -214,7 +208,7 @@
       display: block;
       margin-bottom: 3px;
     }
-    input[type=number], input[type=text], input[type=password] {
+    input[type=number], input[type=text], input[type=password], select {
       width: 100%;
       padding: 8px;
       background: #2a2a2a;
@@ -230,6 +224,7 @@
       min-height: 14px;
     }
     .warn-txt { color: #ffb74d; }
+    .ok-txt { color: #66bb6a; }
     #loginCard { display: none; text-align: left; }
     .row-mb { margin-bottom: 8px; }
   </style>
@@ -276,6 +271,7 @@
         <div class="toolbar-btns">
           <button id="btnAutoPoll" class="btn-sm btn-auto-on" onclick="toggleAutoUpdate()">Auto: ON</button>
           <button class="btn-sm btn-refresh" onclick="sendCmd('REFRESH')">Refresh</button>
+          <button class="btn-sm btn-reboot" onclick="confirmReboot()">Reboot</button>
           <button class="btn-sm btn-cfg" onclick="toggleLogin()">Broker</button>
         </div>
       </div>
@@ -308,7 +304,7 @@
     <div class="card-body">
       <button id="btnReset" class="btn btn-reset" onclick="sendCmd('RESET')">Reset Dry-Run Fault</button>
       <button id="btnStop" class="btn btn-stop" onclick="sendCmd('STOP')">Stop Running Cycle (Safe Stop)</button>
-      <button id="btnAuto" class="btn btn-auto" onclick="sendCmd('AUTO')">Start Full Auto Cycle (Mist + Drip)</button>
+      <button id="btnAuto" class="btn btn-auto" onclick="sendCmd('AUTO')">Start Full Auto Cycle (<span id="autoOrderLbl">Mist &rarr; Drip</span>)</button>
       <div class="grid-2" style="margin-bottom:0;">
         <button id="btnMist" class="btn btn-mist" onclick="sendCmd('MIST')">Toggle Manual Misting</button>
         <button id="btnDrip" class="btn btn-drip" onclick="sendCmd('DRIP')">Toggle Manual Dripping</button>
@@ -328,11 +324,12 @@
     <div class="card-body">
       <table>
         <tr><th>Parameter</th><th>Status / Value</th></tr>
-        <tr><td>12VDC Water Pump</td><td id="pump">--</td></tr>
+        <tr><td>12VDC Dual Pressure Pump</td><td id="pump">--</td></tr>
         <tr><td>Misting Valve</td><td id="mist">--</td></tr>
         <tr><td>Dripping Valve</td><td id="drip">--</td></tr>
         <tr><td>Flow Pulse Counter (0&ndash;100)</td><td id="rollPulse" class="pulse-val">0 / 100</td></tr>
         <tr><td>Dry-Run Flow Rate (per 2s)</td><td><span id="actPulse">0</span> / <span id="setPulse">5</span> min pulses</td></tr>
+        <tr><td>Flow Calibration</td><td><span id="calLbl">4380</span> pulses / Liter</td></tr>
       </table>
     </div>
   </div>
@@ -348,7 +345,7 @@
     </div>
     <div class="card-body">
       <canvas id="flowChart"></canvas>
-      <div class="note">Cyan line: live YF-S402 pulses/2s &nbsp;|&nbsp; Red dashed: dry-run limit (<span id="minLimitLbl">5</span> p/2s)</div>
+      <div class="note">Cyan line: live flow pulses/2s &nbsp;|&nbsp; Red dashed: dry-run limit (<span id="minLimitLbl">5</span> p/2s)</div>
     </div>
   </div>
 
@@ -384,7 +381,7 @@
   <!-- Card 6: Retentive Settings (EEPROM) -->
   <div id="card_settings" class="card">
     <div class="card-hdr" onclick="toggleCard('card_settings')">
-      <h2>Retentive Timer &amp; Dry-Run Settings (EEPROM)</h2>
+      <h2>Retentive Timer, Auto Order &amp; Calibration (EEPROM)</h2>
       <div class="hdr-right">
         <button class="toggle-btn" id="tgl_card_settings" type="button">&minus;</button>
       </div>
@@ -397,12 +394,20 @@
         <div><label>4. Power-On Delay (sec)</label><input type="number" id="inPwr" min="1" max="60"></div>
         <div><label>5. Min Dry-Run Pulses (per 2s)</label><input type="number" id="inMinP" min="1" max="200"></div>
         <div><label>6. Dry-Run Grace Period (sec)</label><input type="number" id="inGrace" min="1" max="60"></div>
+        <div><label>7. Max Safety Cutoff (sec)</label><input type="number" id="inCutoff" min="30" max="7200"></div>
+        <div>
+          <label>8. Auto 1st Cycle</label>
+          <select id="inFirst">
+            <option value="0">Misting &rarr; Dripping</option>
+            <option value="1">Dripping &rarr; Misting</option>
+          </select>
+        </div>
         <div style="grid-column: span 2;">
-          <label>7. Max Safety Cutoff for All Auto/Manual Cycles (sec, default 600 = 10m)</label>
-          <input type="number" id="inCutoff" min="30" max="7200">
+          <label>9. Flow Sensor Calibration (Pulses per Liter &mdash; YF-S402: 4380 | YF-S402B: 2280 | YF-S201: 450)</label>
+          <input type="number" id="inCal" min="100" max="10000">
         </div>
       </div>
-      <button class="btn btn-save" onclick="saveTimers()">Save All 7 Settings to EEPROM</button>
+      <button class="btn btn-save" onclick="saveTimers()">Save All 9 Settings to EEPROM</button>
       <div id="saveMsg" class="note warn-txt"></div>
     </div>
   </div>
@@ -415,18 +420,19 @@
 
     let client = null;
     let inputsLoaded = false;
+    let awaitingSaveConfirm = false;
+    let expectedSetSig = "";
     let autoUpdate = true;
     let autoTimer = null;
 
     let boardLwtOnline = false;
     let unoSerialOk = false;
 
-    // Real-time flow graph ring buffer (last 40 samples)
     const MAX_POINTS = 40;
     let flowHistory = new Array(MAX_POINTS).fill(0);
     let minFlowThreshold = 5;
+    let pulsesPerLiter = 4380;
 
-    // 7-day water consumption (mL)
     let trendMl = [0, 0, 0, 0, 0, 0, 0];
 
     function fmtTime(sec) {
@@ -436,7 +442,6 @@
       return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
     }
 
-    // Collapsible Card Logic (persists in localStorage)
     function toggleCard(id) {
       const card = document.getElementById(id);
       const btn = document.getElementById("tgl_" + id);
@@ -469,7 +474,7 @@
         el.innerText = "BOARD: OFFLINE";
         el.className = "badge fault";
       } else if (!unoSerialOk) {
-        el.innerText = "ESP ON / UNO ERR";
+        el.innerText = "ESP ON / UNO ERR (AUTO-RECOVER)";
         el.className = "badge warn";
       } else {
         el.innerText = "BOARD: ONLINE";
@@ -491,7 +496,6 @@
       }
     }
 
-    // Light 15s fallback sync (ESP8266 already pushes live every 2s & instantly on changes)
     function startAutoPoll() {
       if (autoTimer) clearInterval(autoTimer);
       autoTimer = setInterval(() => {
@@ -499,6 +503,12 @@
           client.publish(TOPIC_CMD, "REFRESH", { qos: 0 });
         }
       }, 15000);
+    }
+
+    function confirmReboot() {
+      if (confirm("Reboot ESP8266 (and Uno if GPIO12 jumper is wired)?")) {
+        sendCmd("REBOOT");
+      }
     }
 
     function saveBrokerConfig() {
@@ -597,21 +607,26 @@
     }
 
     function saveTimers() {
-      const m  = document.getElementById("inMist").value;
-      const d  = document.getElementById("inDrip").value;
-      const s  = document.getElementById("inStep").value;
-      const p  = document.getElementById("inPwr").value;
-      const mp = document.getElementById("inMinP").value;
-      const gr = document.getElementById("inGrace").value;
-      const co = document.getElementById("inCutoff").value;
+      const m  = parseInt(document.getElementById("inMist").value, 10)   || 600;
+      const d  = parseInt(document.getElementById("inDrip").value, 10)   || 300;
+      const s  = parseInt(document.getElementById("inStep").value, 10)   || 1;
+      const p  = parseInt(document.getElementById("inPwr").value, 10)    || 5;
+      const mp = parseInt(document.getElementById("inMinP").value, 10)   || 5;
+      const gr = parseInt(document.getElementById("inGrace").value, 10)  || 8;
+      const co = parseInt(document.getElementById("inCutoff").value, 10) || 600;
+      const fm = parseInt(document.getElementById("inFirst").value, 10)  || 0;
+      const cl = parseInt(document.getElementById("inCal").value, 10)    || 4380;
 
       if (!client || !client.connected) {
         document.getElementById("saveMsg").innerText = "Not connected to EMQX broker.";
         return;
       }
-      client.publish(TOPIC_CMD, `SET:${m},${d},${s},${p},${mp},${gr},${co}`, { qos: 1 });
-      document.getElementById("saveMsg").innerText = "All 7 settings saved to EEPROM!";
-      setTimeout(() => { document.getElementById("saveMsg").innerText = ""; }, 3500);
+      expectedSetSig = `${m},${d},${s},${p},${mp},${gr},${co},${fm},${cl}`;
+      awaitingSaveConfirm = true;
+      client.publish(TOPIC_CMD, `SET:${expectedSetSig}`, { qos: 1 });
+      const msgEl = document.getElementById("saveMsg");
+      msgEl.className = "note warn-txt";
+      msgEl.innerText = "Syncing all 9 settings to ESP8266 & ATmega328P EEPROM...";
     }
 
     function drawFlowChart() {
@@ -772,9 +787,14 @@
       }
     }
 
+    function isEditingSettings() {
+      const active = document.activeElement;
+      return active && ["inMist","inDrip","inStep","inPwr","inMinP","inGrace","inCutoff","inFirst","inCal"].includes(active.id);
+    }
+
     function parseStatus(csv) {
       const d = csv.trim().split(",");
-      if (d.length < 20) return;
+      if (d.length < 22) return;
 
       const state       = d[0];
       const pump        = d[1] === "1";
@@ -794,7 +814,9 @@
       const setCutoff   = d[15];
       const curCycleMl  = parseInt(d[16], 10) || 0;
       const lastCycleMl = parseInt(d[17], 10) || 0;
-      unoSerialOk       = d[19] === "1";
+      const autoFirst   = d[19];
+      const calPpl      = parseInt(d[20], 10) || 4380;
+      unoSerialOk       = d[21] === "1";
 
       updateBoardBadge();
 
@@ -805,6 +827,7 @@
 
       document.getElementById("mistCd").innerText = fmtTime(mistRem);
       document.getElementById("dripCd").innerText = fmtTime(dripRem);
+      document.getElementById("autoOrderLbl").innerHTML = (autoFirst === "1") ? "Drip &rarr; Mist" : "Mist &rarr; Drip";
 
       const manRow = document.getElementById("manRow");
       if (state === "MANUAL_MISTING" || state === "MANUAL_DRIPPING") {
@@ -828,18 +851,31 @@
       document.getElementById("actPulse").innerText    = actPulse;
       document.getElementById("setPulse").innerText    = setPulse;
       document.getElementById("minLimitLbl").innerText = setPulse;
+      document.getElementById("calLbl").innerText      = calPpl;
 
       document.getElementById("curCycleL").innerText   = (curCycleMl / 1000.0).toFixed(2) + " L";
       document.getElementById("lastCycleL").innerText  = (lastCycleMl / 1000.0).toFixed(2) + " L";
 
+      // Dynamic L/min using calibrated pulsesPerLiter: L/min = (pulses_per_2s * 30) / pulsesPerLiter
+      pulsesPerLiter = calPpl;
       minFlowThreshold = setPulse;
       flowHistory.push(actPulse);
       if (flowHistory.length > MAX_POINTS) flowHistory.shift();
-      const lpm = (actPulse / 146.0).toFixed(2);
+      const lpm = ((actPulse * 30.0) / pulsesPerLiter).toFixed(2);
       document.getElementById("graphLive").innerText = `${actPulse} p/2s (${lpm} L/m)`;
       drawFlowChart();
 
-      if (!inputsLoaded) {
+      // Confirm EEPROM save when ATmega328P echoes back matching values
+      const liveSig = `${setMist},${setDrip},${setStep},${setPwr},${setPulse},${setGrace},${setCutoff},${autoFirst},${calPpl}`;
+      if (awaitingSaveConfirm && unoSerialOk && liveSig === expectedSetSig) {
+        awaitingSaveConfirm = false;
+        const msgEl = document.getElementById("saveMsg");
+        msgEl.className = "note ok-txt";
+        msgEl.innerText = "Confirmed! All 9 settings saved in ATmega328P & ESP8266 EEPROM.";
+        setTimeout(() => { msgEl.innerText = ""; }, 4000);
+      }
+
+      if (!inputsLoaded || (!isEditingSettings() && !awaitingSaveConfirm)) {
         document.getElementById("inMist").value   = setMist;
         document.getElementById("inDrip").value   = setDrip;
         document.getElementById("inStep").value   = setStep;
@@ -847,6 +883,8 @@
         document.getElementById("inMinP").value   = setPulse;
         document.getElementById("inGrace").value  = setGrace;
         document.getElementById("inCutoff").value = setCutoff;
+        document.getElementById("inFirst").value  = autoFirst;
+        document.getElementById("inCal").value    = calPpl;
         inputsLoaded = true;
       }
 
